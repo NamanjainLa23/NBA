@@ -40,13 +40,27 @@ export function createSeats() {
   mesh.computeBoundingSphere();
 
   const byId = new Map(seats.map((s, i) => [s.id, i]));
+  const SOLD = 0x6b6e76;
+  let sold = new Set();
+  const lit = new Map(); // highlighted seats keep their highlight across availability updates
+  const paint = (i) => {
+    mesh.setColorAt(i, color.set(lit.get(i) ?? (sold.has(i) ? SOLD : seats[i].color)));
+    mesh.instanceColor.needsUpdate = true;
+  };
   return {
     mesh,
     seats,
+    indexOf: (id) => byId.get(id),
+    setSold(indices) {
+      const before = sold;
+      sold = new Set(indices);
+      new Set([...before, ...sold]).forEach(paint);
+    },
     find: (section, row, number) => byId.get(`${section}-${row}-${number}`),
     highlight(i, hex) {
-      mesh.setColorAt(i, color.set(hex ?? seats[i].color));
-      mesh.instanceColor.needsUpdate = true;
+      if (hex === undefined) lit.delete(i);
+      else lit.set(i, hex);
+      paint(i);
     },
   };
 }

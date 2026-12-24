@@ -21,6 +21,36 @@
     .muted { color: #9aa4bd; margin-bottom: 6px; }
     #tip { position: fixed; top: 0; left: 0; pointer-events: none; white-space: nowrap; }
     [hidden] { display: none !important; }
+    .primary { background: #1b4fb5; font-weight: 600; }
+    #availability.free { color: #6fdc8c; } #availability.taken { color: #ff9c9c; }
+    dialog { border: 0; border-radius: 14px; padding: 0; width: min(560px, calc(100vw - 24px)); background: #fff; color: #14161c; box-shadow: 0 20px 70px #000a; }
+    dialog::backdrop { background: #000a; }
+    dialog button, dialog input, dialog .button { font: inherit; color: #14161c; background: #eef0f5; border: 1px solid #c9ced9; border-radius: 6px; padding: 7px 12px; text-decoration: none; cursor: pointer; }
+    dialog .primary { background: #1b4fb5; border-color: #1b4fb5; color: #fff; }
+    dialog header { background: #3a1d6e; color: #fff; padding: 14px 20px; }
+    dialog h2 { margin: 0; color: #ffc53d; font-size: 20px; }
+    dialog .body { padding: 16px 20px; }
+    dialog .actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+    #c-form label { display: block; margin-top: 10px; }
+    #c-form input { display: block; width: 100%; box-sizing: border-box; background: #fff; cursor: text; margin-top: 3px; }
+    #c-error { color: #b00020; margin-top: 8px; }
+    .stub { display: grid; grid-template-columns: 1fr 160px; gap: 16px; }
+    .stub dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 0; align-content: start; }
+    .stub dl > div { grid-column: span 2; min-width: 0; overflow-wrap: anywhere; }
+    .stub dl > div.seatno { grid-column: span 1; }
+    .stub dt { font-size: 10px; text-transform: uppercase; color: #777; }
+    .stub dd { margin: 0; font-weight: 700; font-size: 15px; }
+    .stub figure { margin: 0; text-align: center; border-left: 2px dashed #ccc; padding-left: 16px; font-weight: 700; }
+    .stub img { width: 100%; }
+    #t-notice { color: #b00020; font-size: 11px; margin-top: 12px; }
+    #t-status { margin-top: 8px; font-weight: 600; }
+    @media (max-width: 480px) { .stub { grid-template-columns: 1fr; } .stub figure { border: 0; padding: 0; } .stub img { width: 160px; } }
+    @media print {
+      body { background: #fff; overflow: visible; }
+      body > :not(#ticket), #ticket .actions, #t-status { display: none !important; }
+      #ticket { position: static; box-shadow: none; border: 1px solid #999; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    }
   </style>
 </head>
 <body>
@@ -37,12 +67,15 @@
     <button id="pause">Pause game</button>
     <button id="sound">Sound on</button>
     <button id="dance">Dance cam</button>
+    <button id="mine">My tickets</button>
   </nav>
 
   <section id="seat" class="panel">
     <div class="muted" id="count"></div>
     <div id="picked">Click a seat</div>
     <div class="muted" id="distance">or look one up below</div>
+    <div id="availability" class="muted"></div>
+    <button id="book" class="primary" disabled>Book this seat</button>
     <button id="sit" disabled>View from this seat</button>
     <button id="leave" hidden>Leave seat</button>
     <form id="find">
@@ -54,6 +87,52 @@
   </section>
   <div id="tip" class="panel" hidden></div>
   <div id="loading" class="panel" style="top:50%;left:50%;translate:-50% -50%">Seating the crowd…</div>
+
+  <dialog id="checkout">
+    <header><h2>Book your seat</h2><div id="c-event"></div></header>
+    <div class="body">
+      <strong id="c-seat"></strong>
+      <div id="c-price"></div>
+      <form id="c-form">
+        <label>Full name <input id="c-name" autocomplete="name" minlength="2" maxlength="60" required /></label>
+        <label>Email (your ticket is sent here) <input id="c-email" type="email" autocomplete="email" maxlength="120" required /></label>
+        <div id="c-error" role="alert"></div>
+        <div class="actions">
+          <button type="button" id="c-cancel">Cancel</button>
+          <button class="primary" id="c-confirm">Confirm booking</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="ticket">
+    <header><h2 id="t-title"></h2><div id="t-when"></div></header>
+    <div class="body">
+      <div class="stub">
+        <dl>
+          <div class="seatno"><dt>Section</dt><dd id="t-section"></dd></div>
+          <div class="seatno"><dt>Row</dt><dd id="t-row"></dd></div>
+          <div class="seatno"><dt>Seat</dt><dd id="t-seat"></dd></div>
+          <div class="seatno"><dt>Tier</dt><dd id="t-tier"></dd></div>
+          <div><dt>Ticket holder</dt><dd id="t-name"></dd></div>
+          <div><dt>Email</dt><dd id="t-email"></dd></div>
+          <div><dt>Entry</dt><dd id="t-gate"></dd></div>
+          <div><dt>Price</dt><dd id="t-price"></dd></div>
+          <div><dt>Booked</dt><dd id="t-booked"></dd></div>
+          <div><dt>Status</dt><dd>Confirmed</dd></div>
+        </dl>
+        <figure><img id="t-qr" alt="Ticket QR code" /><figcaption id="t-ref"></figcaption></figure>
+      </div>
+      <div id="t-notice"></div>
+      <div id="t-status" role="status"></div>
+      <div class="actions">
+        <button id="t-resend">Resend email</button>
+        <button id="t-print">Print</button>
+        <a class="button" id="t-pdf" download>Download PDF</a>
+        <button class="primary" id="t-close">Done</button>
+      </div>
+    </div>
+  </dialog>
 
   <script type="module" src="/src/main.js"></script>
 </body>

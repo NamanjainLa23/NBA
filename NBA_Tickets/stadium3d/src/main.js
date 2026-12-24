@@ -10,6 +10,7 @@ import { loadPeople } from './people.js';
 import { createFigures } from './figure.js';
 import { createAudio } from './audio.js';
 import { createGame } from './game.js';
+import { createBooking } from './booking.js';
 import { createCamera, enableShadows } from './look.js';
 
 let fans; // the crowd, once its models have loaded
@@ -33,6 +34,7 @@ const arena = createArena();
 const city = createCity();
 const seatMap = createSeats();
 const court = createCourt();
+const booking = createBooking(seatMap);
 scene.add(arena.group, court, city.group, seatMap.mesh);
 [arena.group, court, seatMap.mesh, city.group].forEach(enableShadows);
 arena.roof.traverse((o) => { o.castShadow = false; }); // the arena lights hang inside it
@@ -194,6 +196,7 @@ function select(i) {
   $('picked').textContent = label(s);
   $('distance').textContent = `${Math.hypot(s.x, s.y, s.z).toFixed(1)} m from centre court · simulated view`;
   $('sit').disabled = false;
+  booking.select(s);
   $('f-section').value = s.section;
   $('f-row').value = s.row;
   $('f-number').value = s.number;

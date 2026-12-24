@@ -12,6 +12,20 @@ npm run dev      # then open the printed URL
 - "Game" is the broadcast angle. "Pause game" freezes play; "Hide fans" shows the empty seat map.
 - Seat views are simulated renders, not captures. The arena, players and scores are fictional.
 
+## Booking
+
+Pick a seat, press **Book this seat**, enter a name and email. You get a ticket on screen (with QR code and PDF)
+and the same ticket by email. No payment is taken. Grey chairs are booked (press "Hide fans" to see them).
+
+- **Email setup:** `cp .env.example .env`, fill in your SMTP account and restart. Until then each email is saved to
+  `server/data/outbox/<ref>.eml` and not sent.
+- **Event and prices:** `server/config.js`.
+- **Data:** `server/data/bookings.db` (holds names and emails). Delete `server/data/` to reset all bookings.
+- **Built version:** `npm run build && npm start` serves the site and API on http://127.0.0.1:8080.
+- **API:** `GET /api/availability`, `GET /api/seats/:id`, `POST /api/bookings`, `GET /api/bookings/:token`,
+  `GET /api/bookings/:token/pdf`, `POST /api/bookings/:token/resend`.
+- **Not included yet:** payment, temporary seat holds, accounts, cancellation and multi-seat orders.
+
 ## People
 
 - Models and motion clips: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence
