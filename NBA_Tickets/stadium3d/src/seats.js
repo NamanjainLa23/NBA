@@ -23,7 +23,7 @@ export function createSeats() {
   const seats = buildSeatMap();
   const mesh = new THREE.InstancedMesh(
     chairGeometry(),
-    new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 1.3 }),
+    new THREE.MeshPhysicalMaterial({ roughness: 0.38, clearcoat: 0.8, clearcoatRoughness: 0.18, envMapIntensity: 0.9 }),
     seats.length,
   );
   const dummy = new THREE.Object3D();

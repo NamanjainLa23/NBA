@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>Harbor City Arena — 3D seat map</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #05070d; font: 13px system-ui, sans-serif; color: #eef1f8; }
+    canvas { display: block; touch-action: none; }
+    .panel { position: fixed; background: rgba(10, 14, 26, 0.82); border: 1px solid #ffffff22; border-radius: 10px; padding: 10px 12px; }
+    #views { top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: calc(100vw - 60px); }
+    #seat { bottom: 12px; left: 12px; width: 280px; }
+    button, input { font: inherit; color: inherit; background: #1d2540; border: 1px solid #ffffff2a; border-radius: 6px; padding: 5px 10px; }
+    button { cursor: pointer; }
+    button.on { background: #1b4fb5; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    #find { display: flex; gap: 6px; margin-top: 8px; }
+    #find input { width: 100%; min-width: 0; box-sizing: border-box; }
+    #picked { font-weight: 600; margin: 4px 0 2px; }
+    .muted { color: #9aa4bd; margin-bottom: 6px; }
+    #tip { position: fixed; top: 0; left: 0; pointer-events: none; white-space: nowrap; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <nav id="views" class="panel">
+    <button data-view="city">City</button>
+    <button data-view="cutaway">Cutaway</button>
+    <button data-view="inside">Inside</button>
+    <button data-view="courtside">Courtside</button>
+    <button data-view="basket">Behind basket</button>
+    <button data-view="skybox">Skybox level</button>
+    <button id="roof">Remove roof</button>
+  </nav>
+
+  <section id="seat" class="panel">
+    <div class="muted" id="count"></div>
+    <div id="picked">Click a seat</div>
+    <div class="muted" id="distance">or look one up below</div>
+    <button id="sit" disabled>View from this seat</button>
+    <button id="leave" hidden>Leave seat</button>
+    <form id="find">
+      <input id="f-section" placeholder="Section" aria-label="Section" required />
+      <input id="f-row" placeholder="Row" aria-label="Row" inputmode="numeric" required />
+      <input id="f-number" placeholder="Seat" aria-label="Seat number" inputmode="numeric" required />
+      <button>Go</button>
+    </form>
+  </section>
+  <div id="tip" class="panel" hidden></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

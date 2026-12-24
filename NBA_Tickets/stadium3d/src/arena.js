@@ -129,31 +129,42 @@ function ribbons(group, animated) {
   animated.push((t) => { tex.offset.x = (t * 0.02) % 1; });
 }
 
+function drawScore(g, w, { score, quarter, clock }) {
+  g.fillStyle = '#071233';
+  g.fillRect(0, 0, w, 640);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#552583';
+  g.fillRect(40, 60, 340, 300);
+  g.fillStyle = '#1d6b45';
+  g.fillRect(644, 60, 340, 300);
+  g.fillStyle = '#fff';
+  g.font = 'bold 180px Arial';
+  g.fillText(score[0], 210, 220);
+  g.fillText(score[1], 814, 220);
+  g.font = 'bold 60px Arial';
+  g.fillText('LAKERS', 210, 420);
+  g.fillText('VISITORS', 814, 420);
+  g.fillStyle = '#ffd23f';
+  g.font = 'bold 100px Arial';
+  const s = Math.ceil(clock);
+  g.fillText(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 512, 200);
+  g.font = 'bold 54px Arial';
+  g.fillText(['1ST', '2ND', '3RD', '4TH'][quarter - 1] + ' QTR', 512, 310);
+  g.fillText('HARBOR CITY ARENA', 512, 550);
+}
+
 function scoreboard(group) {
   const board = new THREE.Group();
-  const screen = canvasTexture(1024, 640, (g, w) => {
-    g.fillStyle = '#071233';
-    g.fillRect(0, 0, w, 640);
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = '#c4202f';
-    g.fillRect(40, 60, 340, 300);
-    g.fillStyle = '#1b4fb5';
-    g.fillRect(644, 60, 340, 300);
-    g.fillStyle = '#fff';
-    g.font = 'bold 180px Arial';
-    g.fillText('98', 210, 220);
-    g.fillText('102', 814, 220);
-    g.font = 'bold 60px Arial';
-    g.fillText('VISITORS', 210, 420);
-    g.fillText('HARBOR', 814, 420);
-    g.fillStyle = '#ffd23f';
-    g.font = 'bold 110px Arial';
-    g.fillText('4:48', 512, 200);
-    g.font = 'bold 54px Arial';
-    g.fillText('4TH QTR', 512, 310);
-    g.fillText('HARBOR CITY ARENA', 512, 550);
-  });
+  let last = '';
+  const screen = canvasTexture(1024, 640, (g, w) => drawScore(g, w, { score: [102, 98], quarter: 4, clock: 288 }));
+  const show = (state) => {
+    const key = `${state.score}/${state.quarter}/${Math.ceil(state.clock)}`;
+    if (key === last) return;
+    last = key;
+    drawScore(screen.image.getContext('2d'), 1024, state);
+    screen.needsUpdate = true;
+  };
   const lit = new THREE.MeshBasicMaterial({ map: screen });
   const dark = std(0x0d0f14, { metalness: 0.5 });
   board.add(new THREE.Mesh(new THREE.BoxGeometry(8, 5, 8), [lit, lit, dark, dark, lit, lit]));
@@ -167,6 +178,7 @@ function scoreboard(group) {
   board.add(struts(cables, 0.05, dark));
   board.position.y = 20;
   group.add(board);
+  return show;
 }
 
 /** Dome from the top of the wall to the peak. k = 1 at the eave, 0 at the apex. */
@@ -263,7 +275,7 @@ function facade(group, solids) {
   group.add(inner);
 
   const glass = () => std(0x6fa8cc, { metalness: 0.7, roughness: 0.15, emissive: 0x0d2233 });
-  const stone = () => weather(std(0xb4aea2), 0.18, 0.5);
+  const stone = () => weather(std(0x938c80), 0.18, 0.5);
   for (const m of [
     sweep([[d + 0.3, 0], [d + 0.3, 9]], glass()),
     sweep([[d + 0.3, 9], [d + 0.3, 24]], stone()),
@@ -276,7 +288,7 @@ function facade(group, solids) {
     group.add(m);
   }
   const unit = new THREE.BoxGeometry(1, 1, 1);
-  group.add(instances(unit, std(0xd8d3c9), ring(72, d + 0.7).map((p) => [[p.x, height / 2, p.z], p.yaw, [0.9, height, 0.9]])));
+  group.add(instances(unit, std(0xa9a398), ring(72, d + 0.7).map((p) => [[p.x, height / 2, p.z], p.yaw, [0.9, height, 0.9]])));
   group.add(instances(unit, std(0x2c3340), ring(216, d + 0.35).map((p) => [[p.x, 4.5, p.z], p.yaw, [0.12, 9, 0.12]])));
 
   // entrance signs on all four sides
@@ -307,9 +319,9 @@ export function createArena() {
   aisles(group);
   skyboxes(group, solids);
   ribbons(group, animated);
-  scoreboard(group);
+  const showScore = scoreboard(group);
   facade(group, solids);
   const roofGroup = roof();
   group.add(roofGroup);
-  return { group, roof: roofGroup, solids, animated };
+  return { group, roof: roofGroup, solids, animated, showScore };
 }

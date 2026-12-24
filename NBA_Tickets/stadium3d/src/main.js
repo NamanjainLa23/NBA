@@ -5,6 +5,8 @@ import { createArena } from './arena.js';
 import { createCourt } from './court.js';
 import { createCity } from './city.js';
 import { createSeats } from './seats.js';
+import { createFans } from './fans.js';
+import { createGame } from './game.js';
 import { createCamera, enableShadows } from './look.js';
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -30,6 +32,11 @@ const court = createCourt();
 scene.add(arena.group, court, city.group, seatMap.mesh);
 [arena.group, court, seatMap.mesh, city.group].forEach(enableShadows);
 arena.roof.traverse((o) => { o.castShadow = false; }); // the arena lights hang inside it
+// only the building casts shadows, so the map is redrawn just when the lighting changes
+renderer.shadowMap.autoUpdate = false;
+const fans = createFans(seatMap.seats);
+const game = createGame(seatMap.seats);
+scene.add(fans.group, game.group);
 
 // ---- lighting: daylight outside, show lighting inside ----------------------
 const hemi = new THREE.HemisphereLight();
@@ -52,18 +59,19 @@ scene.add(hemi, sun);
 // daylight when the building is open to the sky or seen from the street
 let outdoors = false;
 function light() {
+  renderer.shadowMap.needsUpdate = true;
   const day = outdoors || !arena.roof.visible;
   scene.background = new THREE.Color(day ? 0x9fc0dc : 0x05070d);
   scene.fog = day ? new THREE.Fog(0xb4c6d6, 350, 1200) : null;
   hemi.color.set(day ? 0xbfd8ff : 0xdfe6f5);
   hemi.groundColor.set(day ? 0x7a6a55 : 0x3a302c);
-  hemi.intensity = day ? 0.9 : 0.75;
+  hemi.intensity = day ? 0.7 : 0.7;
   sun.color.set(day ? 0xffe6c2 : 0xfff6ea);
-  sun.intensity = day ? 3.4 : 1.3;
+  sun.intensity = day ? 2.9 : 1.2;
   sun.position.set(...(day ? [-110, 190, 120] : [8, 200, 14]));
-  scene.environmentIntensity = day ? 0.55 : 0.35;
-  spots.forEach((s) => { s.intensity = day ? 0.5 : 1.6; });
-  renderer.toneMappingExposure = day ? 0.95 : 1.05;
+  scene.environmentIntensity = day ? 0.4 : 0.3;
+  spots.forEach((s) => { s.intensity = day ? 0 : 1.3; });
+  renderer.toneMappingExposure = day ? 0.8 : 1.0;
 }
 function mood(isOutdoors) {
   outdoors = isOutdoors;
@@ -77,6 +85,7 @@ const VIEWS = {
   cutaway: { pos: [0, 108, 92], at: [0, 0, 6], roof: false, outdoors: false },
   inside: { pos: [-36, 23, 37], at: [2, 6, -4], roof: true, outdoors: false },
   courtside: { pos: [-19, 2.6, 13.5], at: [6, 2.5, -3], roof: true, outdoors: false },
+  game: { pos: [0, 9, 20], at: [0, 0.5, -1], roof: true, outdoors: false },
   basket: { pos: [33, 9.5, 0], at: [0, 4, 0], roof: true, outdoors: false },
   skybox: { pos: [6, 16, 39.4], at: [0, 5, 0], roof: true, outdoors: false },
 };
@@ -117,6 +126,7 @@ function leaveSeat() {
   controls.enabled = true;
   seatMap.mesh.setMatrixAt(selected, seatedMatrix);
   seatMap.mesh.instanceMatrix.needsUpdate = true;
+  game.vacate(null);
   $('leave').hidden = true;
 }
 
@@ -133,6 +143,7 @@ function sitIn(i) {
   seatMap.mesh.getMatrixAt(i, seatedMatrix);
   seatMap.mesh.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
   seatMap.mesh.instanceMatrix.needsUpdate = true;
+  game.vacate(s.id);
   camera.position.set(s.x, s.y + 1.2, s.z);
   const dx = -s.x, dy = 1.5 - camera.position.y, dz = -s.z;
   seated = { yaw: Math.atan2(-dx, -dz), pitch: Math.atan2(dy, Math.hypot(dx, dz)) };
@@ -148,6 +159,7 @@ const label = (s) => `${s.tier} · Section ${s.section} · Row ${s.row} · Seat 
 function select(i) {
   if (selected !== null) seatMap.highlight(selected);
   selected = i;
+  fans.vacate(i);
   seatMap.highlight(i, 0xffd23f);
   const s = seatMap.seats[i];
   $('picked').textContent = label(s);
@@ -164,9 +176,11 @@ function seatUnder(e) {
   mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
   const blockers = arena.roof.visible ? [...arena.solids, ...arena.roof.children.slice(0, 2)] : arena.solids;
-  const hit = ray.intersectObjects([seatMap.mesh, ...blockers], false)[0];
+  const crowd = fans.group.visible ? fans.meshes.slice(0, 2) : [];
+  const hit = ray.intersectObjects([seatMap.mesh, ...crowd, ...blockers], false)[0];
   if (!hit) return null;
   if (hit.object === seatMap.mesh) return hit.instanceId;
+  if (crowd.includes(hit.object)) return fans.seatOf[hit.instanceId];
   // Far-off chairs are only a few pixels wide: a near miss on the step snaps to its seat.
   let best = null, bestDistance = 0.6;
   seatMap.seats.forEach((s, i) => {
@@ -204,6 +218,15 @@ canvas.addEventListener('wheel', (e) => {
 
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
 $('roof').addEventListener('click', () => setRoof(!arena.roof.visible));
+$('fans').addEventListener('click', () => {
+  fans.group.visible = !fans.group.visible;
+  $('fans').textContent = fans.group.visible ? 'Hide fans' : 'Show fans';
+});
+let paused = false;
+$('pause').addEventListener('click', () => {
+  paused = !paused;
+  $('pause').textContent = paused ? 'Resume game' : 'Pause game';
+});
 $('sit').addEventListener('click', () => selected !== null && sitIn(selected));
 $('leave').addEventListener('click', () => show('inside'));
 $('find').addEventListener('submit', (e) => {
@@ -214,7 +237,7 @@ $('find').addEventListener('submit', (e) => {
     $('distance').textContent = 'Sections: 101–124, 201–228, 301–332, S1–S44, CS-A, CS-C';
   } else sitIn(i);
 });
-$('count').textContent = `${seatMap.seats.length.toLocaleString()} seats · 1 InstancedMesh`;
+$('count').textContent = `${seatMap.seats.length.toLocaleString()} seats · 1 InstancedMesh · ${fans.count.toLocaleString()} fans`;
 
 addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight;
@@ -225,12 +248,16 @@ addEventListener('resize', () => {
 
 const startView = new URLSearchParams(location.search).get('view');
 show(VIEWS[startView] ? startView : 'inside', true);
-window.stadium = { seatMap, show, sitIn, renderer }; // for the console
+window.stadium = { seatMap, show, sitIn, renderer, game, fans }; // for the console
 
 const timer = new THREE.Timer();
 renderer.setAnimationLoop(() => {
   timer.update();
   const t = timer.getElapsed();
+  const dt = paused ? 0 : Math.min(timer.getDelta(), 0.05);
+  if (dt) game.update(dt);
+  arena.showScore(game.state);
+  fans.update(t, game.cheer);
   arena.animated.forEach((f) => f(t));
   city.animated.forEach((f) => f(t));
 

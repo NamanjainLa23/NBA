@@ -81,7 +81,7 @@ export function createCity() {
     for (const [[x, y, z], , [w, h, d]] of items) tint.push([[x + w * 0.15, y * 2 + 0.6, z - d * 0.1], 0, [w * 0.3, 1.2, d * 0.3]]);
   });
   group.add(instances(unit, roofMat, tint)); // roof plant
-  group.add(instances(unit, weather(std(0x9d998f), 0.25), sidewalks));
+  group.add(instances(unit, weather(std(0x77736b), 0.3), sidewalks));
   group.add(instances(unit, weather(std(0x47662f), 0.45, 2), lawns));
   group.add(instances(unit, new THREE.MeshBasicMaterial({ color: 0xe8d36a }), lines));
 
@@ -90,7 +90,7 @@ export function createCity() {
     const p = sample((k + 0.5) / 56, WALL.d + 12);
     if (Math.abs(p.x) > 16 && Math.abs(p.z) > 16) trees.push([p.x, p.z]);
   }
-  group.add(sweep([[WALL.d + 0.4, 0.04], [WALL.d + 8, 0.04]], weather(std(0xb8b1a3), 0.22)));
+  group.add(sweep([[WALL.d + 0.4, 0.04], [WALL.d + 8, 0.04]], weather(std(0x7d776c), 0.3)));
 
   group.add(instances(new THREE.CylinderGeometry(0.25, 0.35, 2.4, 6), std(0x5b4030), trees.map(([x, z]) => [[x, 1.2, z]])));
   group.add(instances(new THREE.IcosahedronGeometry(1.9, 1), weather(std(0x3c5c2a, { roughness: 1 }), 0.8, 3),

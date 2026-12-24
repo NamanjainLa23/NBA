@@ -78,6 +78,7 @@ function lakersLogo(g) {
   const gold = '#fdb927', purple = '#552583';
   g.save();
   g.translate(47, 25);
+  g.scale(1.3, 1.3);
   g.fillStyle = gold;
   g.strokeStyle = purple;
   g.lineWidth = 0.28;
@@ -168,7 +169,7 @@ export function createCourt() {
 
   const court = new THREE.Mesh(
     new THREE.PlaneGeometry((LEN + 8) * FT, (WID + 8) * FT),
-    new THREE.MeshPhysicalMaterial({ map: courtTexture(), roughness: 0.42, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 0.5 }),
+    new THREE.MeshPhysicalMaterial({ map: courtTexture(), roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.32, envMapIntensity: 0.25, color: 0xc9c4bc }),
   );
   court.rotation.x = -Math.PI / 2;
   court.position.y = 0.005;

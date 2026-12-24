@@ -78,5 +78,8 @@ export function buildSeatMap() {
       add('Bench', name, 1, i + 1, sign * (5 + i * 0.66), 0, -9.0, 0, 1, color);
     }
   }
+
+  // ---- scorer's table crew ---------------------------------------------
+  for (let i = 0; i < 6; i++) add('Official', 'TABLE', 1, i + 1, -3 + i * 1.2, 0, -9.65, 0, 1, BLACK);
   return seats;
 }
