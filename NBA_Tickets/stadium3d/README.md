@@ -14,9 +14,18 @@ npm run dev      # then open the printed URL
 
 ## People
 
-- `src/fans.js`: the crowd, one instance per occupied seat (about 95%), in three `InstancedMesh`es.
+- Models and motion clips: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence
+  (`public/people/LICENSE.txt`). Rebuild them with `sh tools/fetch-people.sh <dir>` then, with the dev server
+  running, `node tools/convert.mjs <dir>` (needs `puppeteer-core` and Chrome).
+- `src/fans.js`: one fan per occupied seat (about 95%). Nearest fans are animated skeletons, the next few
+  hundred are posed low-polygon instances, the rest are cut-outs photographed from the same models.
 - `src/game.js`: a simulated game (not real rules or real players): 10 players, 3 referees, 2 head coaches,
   benches with assistants, and 6 officials at the scorer's table.
+
+## Sound
+
+Press "Sound on" (browsers block audio until you click). The crowd cheers home baskets, boos the visitors,
+groans at misses and dances to the organ on "Dance cam". Recordings are credited in `public/sounds/CREDITS.txt`.
 
 ## Seats
 

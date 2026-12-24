@@ -6,9 +6,13 @@ import { createCourt } from './court.js';
 import { createCity } from './city.js';
 import { createSeats } from './seats.js';
 import { createFans } from './fans.js';
+import { loadPeople } from './people.js';
+import { createFigures } from './figure.js';
+import { createAudio } from './audio.js';
 import { createGame } from './game.js';
 import { createCamera, enableShadows } from './look.js';
 
+let fans; // the crowd, once its models have loaded
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -34,8 +38,32 @@ scene.add(arena.group, court, city.group, seatMap.mesh);
 arena.roof.traverse((o) => { o.castShadow = false; }); // the arena lights hang inside it
 // only the building casts shadows, so the map is redrawn just when the lighting changes
 renderer.shadowMap.autoUpdate = false;
-const fans = createFans(seatMap.seats);
-const game = createGame(seatMap.seats);
+const people = await loadPeople();
+fans = await createFans(seatMap.seats, people, renderer);
+const audio = createAudio();
+
+// what happens on the floor drives the crowd and the speakers
+let sinceBreak = 0;
+function danceBreak() {
+  sinceBreak = 0;
+  fans.react('dance');
+  audio.play('music');
+}
+function onGame(event, team) {
+  if (event === 'score') {
+    const home = team === 0;
+    fans.react(home ? 'cheer' : 'boo');
+    audio.play(home ? 'cheer' : 'boo');
+    audio.play('whistle');
+    if (sinceBreak > 45) setTimeout(danceBreak, 3200);
+  } else if (event === 'miss') {
+    audio.play(team === 0 ? 'ooh' : 'applause');
+  } else if (event === 'quarter') {
+    audio.play('buzzer');
+    setTimeout(danceBreak, 1200);
+  } else if (event === 'bounce') audio.play('bounce');
+}
+const game = createGame(seatMap.seats, createFigures(people), onGame);
 scene.add(fans.group, game.group);
 
 // ---- lighting: daylight outside, show lighting inside ----------------------
@@ -72,6 +100,7 @@ function light() {
   scene.environmentIntensity = day ? 0.4 : 0.3;
   spots.forEach((s) => { s.intensity = day ? 0 : 1.3; });
   renderer.toneMappingExposure = day ? 0.8 : 1.0;
+  fans?.setLight(day ? 1.0 : 0.62);
 }
 function mood(isOutdoors) {
   outdoors = isOutdoors;
@@ -84,7 +113,7 @@ const VIEWS = {
   city: { pos: [190, 120, 230], at: [0, 10, 0], roof: true, outdoors: true },
   cutaway: { pos: [0, 108, 92], at: [0, 0, 6], roof: false, outdoors: false },
   inside: { pos: [-36, 23, 37], at: [2, 6, -4], roof: true, outdoors: false },
-  courtside: { pos: [-19, 2.6, 13.5], at: [6, 2.5, -3], roof: true, outdoors: false },
+  courtside: { pos: [-12.5, 2.5, 8.2], at: [5, 1.2, -2], roof: true, outdoors: false },
   game: { pos: [0, 9, 20], at: [0, 0.5, -1], roof: true, outdoors: false },
   basket: { pos: [33, 9.5, 0], at: [0, 4, 0], roof: true, outdoors: false },
   skybox: { pos: [6, 16, 39.4], at: [0, 5, 0], roof: true, outdoors: false },
@@ -176,11 +205,11 @@ function seatUnder(e) {
   mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(mouse, camera);
   const blockers = arena.roof.visible ? [...arena.solids, ...arena.roof.children.slice(0, 2)] : arena.solids;
-  const crowd = fans.group.visible ? fans.meshes.slice(0, 2) : [];
-  const hit = ray.intersectObjects([seatMap.mesh, ...crowd, ...blockers], false)[0];
+  const hit = ray.intersectObjects([seatMap.mesh, ...blockers], false)[0];
+  const person = fans.group.visible ? fans.pick(ray.ray) : null;
+  if (person && (!hit || person.distance < hit.distance + 0.3)) return person.seat;
   if (!hit) return null;
   if (hit.object === seatMap.mesh) return hit.instanceId;
-  if (crowd.includes(hit.object)) return fans.seatOf[hit.instanceId];
   // Far-off chairs are only a few pixels wide: a near miss on the step snaps to its seat.
   let best = null, bestDistance = 0.6;
   seatMap.seats.forEach((s, i) => {
@@ -222,6 +251,10 @@ $('fans').addEventListener('click', () => {
   fans.group.visible = !fans.group.visible;
   $('fans').textContent = fans.group.visible ? 'Hide fans' : 'Show fans';
 });
+$('sound').addEventListener('click', async () => {
+  $('sound').textContent = (await audio.toggle()) ? 'Sound off' : 'Sound on';
+});
+$('dance').addEventListener('click', danceBreak);
 let paused = false;
 $('pause').addEventListener('click', () => {
   paused = !paused;
@@ -248,16 +281,23 @@ addEventListener('resize', () => {
 
 const startView = new URLSearchParams(location.search).get('view');
 show(VIEWS[startView] ? startView : 'inside', true);
-window.stadium = { seatMap, show, sitIn, renderer, game, fans }; // for the console
+window.stadium = { seatMap, show, sitIn, renderer, game, fans, camera, onGame, danceBreak, audio };
+$('loading').remove(); // for the console
 
 const timer = new THREE.Timer();
+const timerDelta = () => timer.getDelta();
 renderer.setAnimationLoop(() => {
   timer.update();
   const t = timer.getElapsed();
   const dt = paused ? 0 : Math.min(timer.getDelta(), 0.05);
-  if (dt) game.update(dt);
+  if (dt) {
+    game.update(dt);
+    sinceBreak += dt;
+    audio.ambient(dt, camera.position.length() < 45);
+  }
+  audio.setVolume(outdoors ? 0.08 : arena.roof.visible ? 0.8 : 0.4);
   arena.showScore(game.state);
-  fans.update(t, game.cheer);
+  fans.update(t, Math.min(timerDelta(), 0.05), camera);
   arena.animated.forEach((f) => f(t));
   city.animated.forEach((f) => f(t));
 

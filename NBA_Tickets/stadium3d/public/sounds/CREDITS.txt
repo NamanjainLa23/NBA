@@ -1,0 +1,6 @@
+Public-domain recordings from Wikimedia Commons:
+  boo.wav        File:Soundgoats - Audience Booing.wav
+  applause.ogg   File:Slow starting applause.ogg
+  hurray.ogg     File:Hurray.ogg
+  ooh.ogg        File:Ohhh ahhh.ogg
+Everything else you hear is synthesised in src/audio.js.

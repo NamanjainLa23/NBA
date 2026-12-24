@@ -1,18 +1,16 @@
 // A running game: two sides of five, three referees, benches, coaches and the table crew.
 import * as THREE from 'three';
-import { createFigure } from './figure.js';
 
 const HOOP_X = 12.72, RIM_Y = 3.05;
-const SKINS = [0xe0ac84, 0xc68a62, 0x9c6644, 0x70462f, 0x4f3124];
-const HAIR = [0x111111, 0x2a1a10, 0x4a3020];
+const TONES = [1.0, 0.85, 0.68, 0.52, 0.4];
 const clamp = THREE.MathUtils.clamp;
 
-export function createGame(seats) {
+export function createGame(seats, createFigure, emit) {
   const group = new THREE.Group();
   let seed = 23;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
-  const person = (extra) => createFigure({ skin: pick(SKINS), hair: pick(HAIR), shoes: 0xf2f2f2, ...extra });
+  const person = (look) => createFigure(look);
 
   const blob = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false });
   const disc = new THREE.CircleGeometry(0.42, 20).rotateX(-Math.PI / 2);
@@ -28,14 +26,14 @@ export function createGame(seats) {
 
   // home attacks +x, visitors attack -x
   const teams = [
-    { dir: 1, shirt: 0xfdb927, ink: '#552583', suit: 0x23262f },
-    { dir: -1, shirt: 0x1d6b45, ink: '#ffffff', suit: 0x3a3d46 },
+    { dir: 1, shirt: 0xfdb927, ink: '#552583' },
+    { dir: -1, shirt: 0x1d8a55, ink: '#ffffff' },
   ];
   const players = teams.flatMap((team, t) => [3, 8, 11, 24, 32].map((number, i) => ({
-    ...standing({ shirt: team.shirt, legs: team.shirt, bare: true, number, ink: team.ink, height: 1.88 + rnd() * 0.24 }, -team.dir * (2 + i), (i - 2) * 2.6),
+    ...standing({ model: 'Sports_Male_04', color: team.shirt, tone: pick(TONES), number, ink: team.ink, height: 1.9 + rnd() * 0.2 }, -team.dir * (2 + i), (i - 2) * 2.6),
     team: t, index: i, jitter: new THREE.Vector2(),
   })));
-  const refs = [0, 1, 2].map((i) => standing({ referee: true, legs: 0x15161a, shoes: 0x111111, height: 1.82 }, i * 3 - 3, 6.8));
+  const refs = [0, 1, 2].map((i) => standing({ model: 'Sports_Male_02', height: 1.82 }, i * 3 - 3, 6.8));
 
   // everyone with a chair
   const seated = [];
@@ -43,16 +41,17 @@ export function createGame(seats) {
   seats.forEach((s) => {
     if (s.tier !== 'Bench' && s.tier !== 'Official') return;
     const team = teams[bench[s.section]];
-    const look = !team ? { shirt: 0x2b2f3a, legs: 0x17181d, shoes: 0x111111 }
-      : s.number > 9 ? { shirt: team.suit, legs: team.suit, shoes: 0x111111 }
-        : { shirt: team.shirt, legs: team.shirt, bare: true, number: 40 + s.number, ink: team.ink, height: 1.95 };
+    const staff = ['Male_Adult_01', 'Female_Adult_03', 'Male_Adult_12', 'Female_Adult_08', 'Male_Adult_09', 'Female_Adult_04'];
+    const look = !team ? { model: staff[s.number - 1], height: 1.75 }
+      : s.number > 9 ? { model: 'Business_Male_01', height: 1.84 }
+        : { model: 'Sports_Male_04', color: team.shirt, tone: pick(TONES), number: 40 + s.number, ink: team.ink, height: 1.96 };
     const figure = person(look);
-    figure.root.position.set(s.x, 0, s.z - 0.08);
+    figure.root.position.set(s.x, 0, s.z);
     figure.root.rotation.y = s.yaw;
     group.add(figure.root);
     seated.push({ figure, id: s.id, team: bench[s.section], coach: team && s.number > 9 });
   });
-  const coaches = teams.map((team, t) => standing({ shirt: team.suit, legs: team.suit, shoes: 0x111111 }, (t ? 1 : -1) * 7, -8.15));
+  const coaches = teams.map((team, t) => standing({ model: 'Business_Male_01', height: 1.86 }, (t ? 1 : -1) * 7, -8.15));
 
   // laptops and monitors on the scorer's table
   const screen = new THREE.MeshBasicMaterial({ color: 0x9fd0ff });
@@ -72,7 +71,7 @@ export function createGame(seats) {
   // ---- play --------------------------------------------------------------
   const state = { score: [102, 98], quarter: 4, clock: 288 };
   let possession = 0, holder = players[0], flight = null, held = 0, passes = 0, wait = 0;
-  let cheer = 0, cheering = -1, now = 0;
+  let cheer = 0, cheering = -1, now = 0, bounced = 0;
   const hoop = (t) => new THREE.Vector3(teams[t].dir * HOOP_X, RIM_Y, 0);
   const hands = (p) => new THREE.Vector3(p.pos.x, 2.1, p.pos.z);
   // half-court spots: [distance out from the basket, offset across]
@@ -96,14 +95,17 @@ export function createGame(seats) {
     const three = Math.hypot(rim.x - p.pos.x, p.pos.z) > 7.2;
     const made = rnd() < (three ? 0.37 : 0.52);
     p.shooting = 0.7;
+    emit('shot');
     const aim = made ? rim : rim.clone().add(new THREE.Vector3(-teams[p.team].dir * 0.2, 0.05, (rnd() - 0.5) * 0.4));
     fly(hands(p), aim, 1.15, 2.4, () => {
       if (made) {
         state.score[p.team] += three ? 3 : 2;
         cheer = 2.4;
         cheering = p.team;
+        emit('score', p.team);
         fly(rim, new THREE.Vector3(rim.x, 0.12, 0), 0.5, 0, () => inbound(1 - p.team));
       } else {
+        emit('miss', p.team);
         const drop = new THREE.Vector3(rim.x - teams[p.team].dir * (1 + rnd() * 3), 1.6, (rnd() - 0.5) * 6);
         fly(aim, drop, 0.7, 1.2, () => take(players.reduce((a, b) => (a.pos.distanceTo(drop) < b.pos.distanceTo(drop) ? a : b))));
       }
@@ -135,6 +137,7 @@ export function createGame(seats) {
     if (state.clock <= 0) {
       state.quarter = (state.quarter % 4) + 1;
       state.clock = 720;
+      emit('quarter');
       if (state.quarter === 1) state.score = [0, 0]; // next game
     }
     const dir = teams[possession].dir;
@@ -174,6 +177,8 @@ export function createGame(seats) {
     } else if (holder) {
       held += dt;
       const yaw = holder.figure.root.rotation.y;
+      const phase = Math.floor((now * 5.5) / Math.PI);
+      if (phase !== bounced) { bounced = phase; emit('bounce'); }
       ball.position.set(
         holder.pos.x + Math.sin(yaw) * 0.45 - Math.cos(yaw) * 0.22,
         0.13 + Math.abs(Math.sin(now * 5.5)) * 0.85,
@@ -223,8 +228,6 @@ export function createGame(seats) {
     group,
     state,
     update,
-    /** How excited the home crowd is, 0..1. */
-    get cheer() { return cheering === 0 ? Math.min(1, cheer) : 0; },
     /** Hide whoever sits in this seat (null to show everyone). */
     vacate(id) { seated.forEach((s) => { s.figure.root.visible = s.id !== id; }); },
   };

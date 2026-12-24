@@ -1,110 +1,152 @@
-// A jointed person, used for everyone who moves or wears a uniform.
+// Players, referees, coaches, bench and table crew: individually animated people.
 import * as THREE from 'three';
+import { spawn, seatRig, recolor, dye } from './people.js';
 import { canvasTexture } from './util.js';
 
-const geo = {};
-const mats = new Map();
-const mat = (color) => mats.get(color) ?? mats.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.75 })).get(color);
 const numbers = new Map();
-
 function numberMaterial(n, color) {
   const key = `${n}/${color}`;
   if (!numbers.has(key)) {
-    const map = canvasTexture(64, 64, (g) => {
-      g.fillStyle = color;
-      g.font = 'bold 46px Arial';
+    const map = canvasTexture(128, 128, (g) => {
+      g.font = 'bold 92px Arial';
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.fillText(String(n), 32, 35);
+      g.fillStyle = color;
+      g.fillText(String(n), 64, 68);
     });
-    numbers.set(key, new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    numbers.set(key, new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.8 }));
   }
   return numbers.get(key);
 }
 
-const stripes = () => mats.get('stripes') ?? mats.set('stripes', new THREE.MeshStandardMaterial({
-  map: canvasTexture(128, 8, (g) => {
-    for (let i = 0; i < 16; i++) { g.fillStyle = i % 2 ? '#f4f4f4' : '#141414'; g.fillRect(i * 8, 0, 8, 8); }
-  }),
-})).get('stripes');
+const a = new THREE.Vector3(), b = new THREE.Vector3(), want = new THREE.Vector3();
+const delta = new THREE.Quaternion(), parent = new THREE.Quaternion();
+/** Turn a bone so the limb points along `dir` (in the person's own frame: +z forward). */
+function aim(actor, bone, child, dir) {
+  const joint = actor.bones[bone];
+  joint.updateWorldMatrix(true, true);
+  joint.getWorldPosition(a);
+  actor.bones[child].getWorldPosition(b);
+  want.set(...dir).applyQuaternion(actor.root.getWorldQuaternion(parent)).normalize();
+  delta.setFromUnitVectors(b.sub(a).normalize(), want);
+  joint.parent.getWorldQuaternion(parent);
+  joint.quaternion.premultiply(parent.clone().invert().multiply(delta).multiply(parent));
+}
+const arm = (actor, side, upper, fore) => {
+  aim(actor, `Bip01_${side}_UpperArm`, `Bip01_${side}_Forearm`, upper);
+  aim(actor, `Bip01_${side}_Forearm`, `Bip01_${side}_Hand`, fore);
+};
 
-/** look: { shirt, legs, skin, hair, shoes, bare (shorts + bare arms), number, ink, referee, height } */
-export function createFigure(look) {
-  Object.assign(geo, geo.torso ? {} : {
-    torso: new THREE.CylinderGeometry(0.21, 0.16, 0.64, 10).scale(1, 1, 0.66),
-    hips: new THREE.CylinderGeometry(0.17, 0.16, 0.2, 10).scale(1, 1, 0.72),
-    head: new THREE.SphereGeometry(0.12, 12, 10),
-    hair: new THREE.SphereGeometry(0.128, 12, 6, 0, Math.PI * 2, 0, Math.PI * 0.52).rotateX(-0.35),
-    thigh: new THREE.CylinderGeometry(0.09, 0.07, 0.46, 8).translate(0, -0.23, 0),
-    shin: new THREE.CylinderGeometry(0.065, 0.05, 0.44, 8).translate(0, -0.22, 0),
-    shoe: new THREE.BoxGeometry(0.12, 0.09, 0.27).translate(0, -0.47, 0.06),
-    upper: new THREE.CylinderGeometry(0.06, 0.048, 0.32, 8).translate(0, -0.16, 0),
-    fore: new THREE.CylinderGeometry(0.047, 0.035, 0.3, 8).translate(0, -0.15, 0),
-    hand: new THREE.SphereGeometry(0.048, 8, 6).translate(0, -0.32, 0),
-    print: new THREE.PlaneGeometry(0.26, 0.26),
-  });
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  const add = (parent, g, material, x = 0, y = 0, z = 0) => {
-    const m = new THREE.Mesh(g, material);
-    m.position.set(x, y, z);
-    parent.add(m);
-    return m;
+export function createFigures(people) {
+  const materials = new Map();
+  const uniform = (color, tone) => {
+    const key = `${color}/${tone}`;
+    if (!materials.has(key)) {
+      const jersey = dye(color, 185, 265, 0.25);
+      materials.set(key, recolor(people.models.Sports_Male_04, (h, s, l, x, y) => {
+        const cloth = jersey(h, s, l);
+        if (cloth) return cloth;
+        // a range of skin tones
+        if (h > 5 && h < 40 && s > 0.15 && s < 0.85 && l > 0.2) {
+          const c = new THREE.Color().setHSL(h / 360, s, l * tone);
+          return [c.r, c.g, c.b].map((v) => Math.round(v * 255));
+        }
+        return null;
+      }));
+    }
+    return materials.get(key);
   };
-  const skin = mat(look.skin);
-  const top = look.referee ? stripes() : mat(look.shirt);
-  add(body, geo.hips, mat(look.legs), 0, 1.0);
-  add(body, geo.torso, top, 0, 1.35);
-  add(body, geo.head, skin, 0, 1.82);
-  add(body, geo.hair, mat(look.hair), 0, 1.835, -0.008);
-  if (look.number !== undefined) {
-    add(body, geo.print, numberMaterial(look.number, look.ink), 0, 1.43, 0.142);
-    add(body, geo.print, numberMaterial(look.number, look.ink), 0, 1.43, -0.142).rotation.y = Math.PI;
-  }
-  const limbs = [-1, 1].map((side) => {
-    const hip = new THREE.Group(), knee = new THREE.Group(), shoulder = new THREE.Group(), elbow = new THREE.Group();
-    hip.position.set(side * 0.1, 0.98, 0);
-    knee.position.y = -0.46;
-    body.add(hip);
-    hip.add(knee);
-    add(hip, geo.thigh, mat(look.legs));
-    add(knee, geo.shin, look.bare ? skin : mat(look.legs));
-    add(knee, geo.shoe, mat(look.shoes));
-    shoulder.position.set(side * 0.255, 1.6, 0);
-    elbow.position.y = -0.32;
-    body.add(shoulder);
-    shoulder.add(elbow);
-    add(shoulder, geo.upper, look.bare ? skin : top);
-    add(elbow, geo.fore, look.bare || look.referee ? skin : top);
-    add(elbow, geo.hand, skin);
-    return { side, hip, knee, shoulder, elbow };
-  });
-  root.scale.setScalar((look.height ?? 1.85) / 1.95);
 
-  let stride = Math.random() * 6;
-  return {
-    root,
-    /** pose: 'stand' | 'sit' | 'cheer' | 'guard' | 'shoot' | 'dribble' | 'type' */
-    pose(name, speed = 0, dt = 0) {
-      stride += dt * (4 + speed * 1.6);
-      const run = Math.min(speed / 4, 1);
-      const sit = name === 'sit' || name === 'type';
-      body.position.y = sit ? -0.41 : name === 'guard' ? -0.09 : Math.abs(Math.cos(stride)) * 0.05 * run;
-      for (const { side, hip, knee, shoulder, elbow } of limbs) {
-        const swing = Math.sin(stride) * side * run;
-        hip.rotation.set(sit ? -1.57 : swing * 0.75 - (name === 'guard' ? 0.45 : 0), 0, name === 'guard' ? side * 0.16 : 0);
-        knee.rotation.x = sit ? 1.57 : (name === 'guard' ? 0.8 : 0.1) + Math.max(0, -Math.cos(stride) * side) * 1.2 * run;
-        let lift = -swing * 0.7, spread = side * 0.08, bend = -0.25 - run * 0.9;
-        if (name === 'sit') { lift = -0.35; bend = -1.1; }
-        if (name === 'type') { lift = -0.55; bend = -1.2 + Math.sin(stride * 3 + side) * 0.08; }
-        if (name === 'guard') { lift = -0.35; spread = side * 0.9; bend = -0.4; }
-        if (name === 'cheer') { lift = -2.8 + Math.sin(stride * 2) * 0.2; spread = side * 0.25; bend = -0.3; }
-        if (name === 'shoot') { lift = -2.5; spread = side * 0.05; bend = -0.6; }
-        if (name === 'dribble' && side === 1) { lift = -0.45; bend = -0.8 + Math.sin(stride * 2) * 0.35; }
-        shoulder.rotation.set(lift, 0, spread);
-        elbow.rotation.x = bend;
+  /** look: { model, color, tone, number, ink, height } */
+  return function createFigure(look) {
+    const material = look.color !== undefined ? uniform(look.color, look.tone ?? 1) : undefined;
+    const actor = spawn(people.models[look.model], material);
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    body.add(actor.root);
+    root.add(body);
+    const g = look.model.startsWith('Female') ? 'f' : 'm';
+    const clips = {
+      idle: people.clip(`${g}_idle_neutral_01`),
+      walk: people.clip(`${g}_walk_neutral_01`),
+      run: people.clip(`${g}_run_neutral`),
+      sit: people.clip(`${g}_sit_chair_breathe_01`),
+      type: people.clip(`${g}_sit_chair_breathe_01`, `${g}_sit_chair_idle_look_around`),
+      cheer: people.clip(`${g}_cheer_01`),
+    };
+    const actions = {};
+    for (const [name, clip] of Object.entries(clips)) {
+      actions[name] = actor.mixer.clipAction(clip);
+      actions[name].play();
+      actions[name].setEffectiveWeight(0);
+      actions[name].time = Math.random() * clip.duration;
+    }
+    const offsets = {};
+    for (const name of ['idle', 'sit', 'cheer']) {
+      actor.mixer.stopAllAction();
+      actions[name].reset().setEffectiveWeight(1).play();
+      actor.mixer.update(0);
+      seatRig(actor, name !== 'sit');
+      offsets[name] = actor.rig.position.clone();
+      if (name !== 'sit') offsets[name].z -= 0.14;
+    }
+    actor.mixer.stopAllAction();
+    Object.values(actions).forEach((x) => x.reset().setEffectiveWeight(0).play());
+
+    if (look.number !== undefined) {
+      actor.rig.position.copy(offsets.idle);
+      actions.idle.setEffectiveWeight(1);
+      actor.mixer.update(0);
+      actor.root.updateMatrixWorld(true);
+      const chest = actor.bones.Bip01_Spine2.getWorldPosition(new THREE.Vector3());
+      for (const side of [1, -1]) {
+        const print = new THREE.Mesh(new THREE.PlaneGeometry(0.23, 0.23), numberMaterial(look.number, look.ink));
+        print.position.set(chest.x, chest.y + 0.01, chest.z + side * 0.155);
+        print.rotation.y = side > 0 ? 0 : Math.PI;
+        actor.root.add(print);
+        actor.root.updateMatrixWorld(true);
+        actor.bones.Bip01_Spine2.attach(print);
       }
-    },
+    }
+    root.scale.setScalar((look.height ?? 1.8) / 1.8);
+
+    const weights = { idle: 1, walk: 0, run: 0, sit: 0, type: 0, cheer: 0 };
+    let clock = Math.random() * 5, first = true;
+    return {
+      root,
+      /** pose: 'stand' | 'sit' | 'cheer' | 'guard' | 'shoot' | 'dribble' | 'type' */
+      pose(name, speed = 0, dt = 0) {
+        clock += dt;
+        const seated = name === 'sit' || name === 'type';
+        const running = THREE.MathUtils.smoothstep(speed, 1.8, 3.6);
+        const moving = THREE.MathUtils.smoothstep(speed, 0.15, 0.9);
+        const goal = seated || name === 'cheer'
+          ? { [name]: 1 }
+          : { idle: 1 - moving, walk: moving * (1 - running), run: moving * running };
+        const k = first ? 1 : Math.min(1, dt * 7);
+        for (const key in weights) {
+          weights[key] += ((goal[key] ?? 0) - weights[key]) * k;
+          actions[key].setEffectiveWeight(weights[key]);
+        }
+        actions.walk.timeScale = THREE.MathUtils.clamp(speed / 1.4, 0.6, 1.6);
+        actions.run.timeScale = THREE.MathUtils.clamp(speed / 3.8, 0.7, 1.4);
+        actor.mixer.update(first ? 0 : dt);
+        first = false;
+        actor.rig.position.copy(seated ? offsets.sit : name === 'cheer' ? offsets.cheer : offsets.idle);
+        body.position.y = 0;
+
+        if (name === 'guard') {
+          body.position.y = -0.07;
+          for (const [side, s] of [['L', 1], ['R', -1]]) {
+            aim(actor, `Bip01_${side}_Thigh`, `Bip01_${side}_Calf`, [s * 0.3, -1, 0.35]);
+            aim(actor, `Bip01_${side}_Calf`, `Bip01_${side}_Foot`, [s * 0.05, -1, -0.25]);
+            arm(actor, side, [s, -0.35, 0.3], [s * 0.5, 0.15, 0.85]);
+          }
+        }
+        if (name === 'shoot') for (const [side, s] of [['L', 1], ['R', -1]]) arm(actor, side, [s * 0.25, 0.8, 0.55], [-s * 0.1, 1, 0.15]);
+        // the right hand is on the -x side of a person facing +z
+        if (name === 'dribble') arm(actor, 'R', [-0.3, -0.85, 0.4], [0, -0.35 + Math.sin(clock * 11) * 0.35, 0.95]);
+      },
+    };
   };
 }
